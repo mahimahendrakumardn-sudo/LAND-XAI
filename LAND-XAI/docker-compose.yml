@@ -1,0 +1,73 @@
+version: '3.8'
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: landxai-postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - landxai-db-data:/var/lib/postgresql/data
+      - ./database/init:/docker-entrypoint-initdb.d
+    env_file:
+      - .env
+    networks:
+      - landxai-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-landxai} -d ${POSTGRES_DB:-landxai}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+    container_name: landxai-backend
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/${POSTGRES_DB:-landxai}
+      - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER:-landxai}
+      - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD}
+    networks:
+      - landxai-network
+
+  ml-service:
+    build:
+      context: ./ml-service
+    container_name: landxai-ml-service
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      - POSTGRES_HOST=postgres
+    networks:
+      - landxai-network
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: landxai-frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    env_file:
+      - .env
+    networks:
+      - landxai-network
+
+volumes:
+  landxai-db-data:
+
+networks:
+  landxai-network:
+    driver: bridge
