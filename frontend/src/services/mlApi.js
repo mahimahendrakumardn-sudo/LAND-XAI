@@ -40,12 +40,18 @@ export const datacubeApi = {
 export const alertApi = {
   getStats: () => mlApiClient.get('/alerts/stats'),
   getAll: (params) => mlApiClient.get('/alerts', { params }),
+  getZonesStatus: () => mlApiClient.get('/alerts/zones-status'),
+  scanZones: (data) => mlApiClient.post('/alerts/scan-zones', data),
   getById: (id) => mlApiClient.get(`/alerts/${id}`),
   acknowledge: (id) => mlApiClient.put(`/alerts/${id}/acknowledge`),
   resolve: (id) => mlApiClient.put(`/alerts/${id}/resolve`),
   testAlert: (data) => mlApiClient.post('/alerts/test', data),
   sendSms: (id) => mlApiClient.post(`/alerts/${id}/send`),
   getRecipients: () => mlApiClient.get('/alert-recipients'),
+  createRecipient: (data) => mlApiClient.post('/alert-recipients', data),
+  updateRecipient: (id, data) => mlApiClient.put(`/alert-recipients/${id}`, data),
+  deleteRecipient: (id) => mlApiClient.delete(`/alert-recipients/${id}`),
+  sendTestToRecipient: (id) => mlApiClient.post(`/alert-recipients/${id}/send-test`),
   getNotifications: () => mlApiClient.get('/notifications'),
 };
 
@@ -186,6 +192,21 @@ export const validationApi = {
   backtest: (payload) => mlApiClient.post('/validation/backtest', payload),
   getRocAuc: () => mlApiClient.get('/validation/roc-auc'),
   getReport: (studyArea = 'Bengaluru Urban') => mlApiClient.get(`/validation/report?study_area=${encodeURIComponent(studyArea)}`),
+};
+
+export const authApi = {
+  login: (credentials) => mlApiClient.post('/auth/login', credentials),
+  getMe: () => mlApiClient.get('/auth/me'),
+  getUsers: () => mlApiClient.get('/auth/users'),
+  getLogs: (limit = 20) => mlApiClient.get(`/auth/logs?limit=${limit}`),
+};
+
+export const databaseApi = {
+  getStats: () => mlApiClient.get('/database/stats'),
+  getTransactions: (limit = 25) => mlApiClient.get(`/database/transactions?limit=${limit}`),
+  benchmarkWrite: () => mlApiClient.post('/database/write-benchmark'),
+  getTable: (tableName, limit = 25) => mlApiClient.get(`/database/tables/${tableName}?limit=${limit}`),
+  runQuery: (sql) => mlApiClient.post('/database/query', { sql }),
 };
 
 export default mlApiClient;

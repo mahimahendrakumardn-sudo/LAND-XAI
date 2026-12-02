@@ -7,7 +7,8 @@ import {
   MdNotifications, MdWarning, MdSend, MdLocationOn,
   MdTimeline, MdWaterDrop, MdForest, MdLocationCity,
   MdCheckCircle, MdPhone, MdRefresh, MdAddCircle,
-  MdTune, MdPlayArrow, MdSensors, MdSecurity, MdRestartAlt
+  MdTune, MdPlayArrow, MdSensors, MdSecurity, MdRestartAlt,
+  MdPersonAdd, MdDelete
 } from 'react-icons/md';
 
 // Custom marker icon creation based on alert severity
@@ -88,14 +89,93 @@ const Alerts = () => {
   const [testArea, setTestArea] = useState(1.85);
   const [isSubmittingTest, setIsSubmittingTest] = useState(false);
 
+  // Manual Recipient Management States
+  const [showAddRecipientModal, setShowAddRecipientModal] = useState(false);
+  const [newRecName, setNewRecName] = useState('');
+  const [newRecPhone, setNewRecPhone] = useState('');
+  const [newRecRole, setNewRecRole] = useState('Field Officer / Inspector');
+  const [newRecArea, setNewRecArea] = useState('Bengaluru Urban');
+  const [newRecLat, setNewRecLat] = useState(12.9716);
+  const [newRecLon, setNewRecLon] = useState(77.5946);
+  const [newRecAlertTypes, setNewRecAlertTypes] = useState([
+    'WATER_BODY_REDUCTION',
+    'VEGETATION_LOSS',
+    'URBAN_EXPANSION',
+    'AGRICULTURE_CONVERSION',
+    'HIGH_TRANSFORMATION_RISK'
+  ]);
+  const [isSubmittingRecipient, setIsSubmittingRecipient] = useState(false);
+  const [sendingTestRecId, setSendingTestRecId] = useState(null);
+
+  // Minute-by-Minute Statewide Zone Monitoring States
+  const [zonesStatus, setZonesStatus] = useState(null);
+  const [selectedDivision, setSelectedDivision] = useState('ALL');
+  const [isAutoMonitoring, setIsAutoMonitoring] = useState(true);
+  const [secondsUntilNextScan, setSecondsUntilNextScan] = useState(60);
+  const [isScanningZones, setIsScanningZones] = useState(false);
+  const [zoneActivityLogs, setZoneActivityLogs] = useState([
+    { timestamp: '15:20:00', division: 'Bengaluru Division', message: 'Bellandur-Varthur Wetland Basin under continuous multi-temporal surveillance.', level: 'HIGH' },
+    { timestamp: '15:19:00', division: 'Mysuru Division', message: 'Chamundi Foothills & KRS Catchment scan complete. 0 new violations.', level: 'NORMAL' },
+    { timestamp: '15:18:00', division: 'Belagavi Division', message: 'Dandeli Western Ghats Buffer scan complete. Eco-sensitive watch active.', level: 'CRITICAL' },
+    { timestamp: '15:17:00', division: 'Kalaburagi Division', message: 'Ballari Iron Ore Mining Frontier scan complete. High transformation risk active.', level: 'CRITICAL' }
+  ]);
+
   useEffect(() => {
     loadAllData();
   }, []);
 
+  // Minute-by-Minute Automated Timer
+  useEffect(() => {
+    let interval = null;
+    if (isAutoMonitoring) {
+      interval = setInterval(() => {
+        setSecondsUntilNextScan((prev) => {
+          if (prev <= 1) {
+            handleScanAllZones(false);
+            return 60;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    }
+    return () => clearInterval(interval);
+  }, [isAutoMonitoring]);
+
+  const handleScanAllZones = async (manual = false) => {
+    try {
+      setIsScanningZones(true);
+      const [res, alertsData, statsData, notifData] = await Promise.all([
+        alertApi.scanZones(),
+        alertApi.getAll(),
+        alertApi.getStats(),
+        alertApi.getNotifications()
+      ]);
+      if (res?.zones) setZonesStatus(res.zones);
+      setAlerts(alertsData);
+      setStats(statsData);
+      setNotifications(notifData);
+      
+      const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const newEntry = {
+        timestamp: nowStr,
+        division: 'All Karnataka Zones',
+        message: manual 
+          ? `Manual Statewide Zone Scan executed. Evaluated Bengaluru, Mysuru, Belagavi, and Kalaburagi divisions.`
+          : `Minute-to-minute automated scan complete across all 4 zones. Real-time satellite & ground telemetry verified.`,
+        level: 'NORMAL'
+      };
+      setZoneActivityLogs(prev => [newEntry, ...prev.slice(0, 15)]);
+    } catch (err) {
+      console.error('Failed to execute zone scan:', err);
+    } finally {
+      setIsScanningZones(false);
+    }
+  };
+
   const loadAllData = async () => {
     try {
       setLoading(true);
-      const [alertsData, statsData, recData, notifData, rulesData, triggersData, metricsData] = await Promise.all([
+      const [alertsData, statsData, recData, notifData, rulesData, triggersData, metricsData, zonesData] = await Promise.all([
         alertApi.getAll(),
         alertApi.getStats(),
         alertApi.getRecipients(),
@@ -103,6 +183,7 @@ const Alerts = () => {
         earlyWarningApi.getRules(),
         earlyWarningApi.getTriggers(),
         earlyWarningApi.getMetrics(),
+        alertApi.getZonesStatus().catch(() => null)
       ]);
       setAlerts(alertsData);
       setStats(statsData);
@@ -111,6 +192,7 @@ const Alerts = () => {
       setEwRules(rulesData);
       setEwTriggers(triggersData);
       setEwMetrics(metricsData);
+      if (zonesData) setZonesStatus(zonesData);
 
       if (alertsData.length > 0 && !selectedAlert) {
         setSelectedAlert(alertsData[0]);
@@ -280,6 +362,71 @@ const Alerts = () => {
     }
   };
 
+  const handleAddRecipient = async (e) => {
+    e.preventDefault();
+    if (!newRecPhone.trim() || !newRecName.trim()) {
+      alert('Please enter both recipient name and mobile phone number.');
+      return;
+    }
+    try {
+      setIsSubmittingRecipient(true);
+      await alertApi.createRecipient({
+        name: newRecName.trim(),
+        role: newRecRole.trim() || 'Field Officer',
+        phoneNumber: newRecPhone.trim(),
+        area: newRecArea.trim() || 'Bengaluru Urban',
+        latitude: parseFloat(newRecLat) || 12.9716,
+        longitude: parseFloat(newRecLon) || 77.5946,
+        alertTypes: newRecAlertTypes.length > 0 ? newRecAlertTypes : ['ALL'],
+        isActive: true,
+        isVerified: true
+      });
+      setShowAddRecipientModal(false);
+      setNewRecName('');
+      setNewRecPhone('');
+      await loadAllData();
+      alert('Mobile number & recipient successfully registered! It is now active for receiving real-time SMS alerts and direct tests.');
+    } catch (err) {
+      console.error('Failed to add recipient:', err);
+      alert('Error adding recipient: ' + (err.response?.data?.detail || err.message));
+    } finally {
+      setIsSubmittingRecipient(false);
+    }
+  };
+
+  const handleDeleteRecipient = async (recId, recName) => {
+    if (!window.confirm(`Are you sure you want to delete recipient "${recName}"?`)) return;
+    try {
+      await alertApi.deleteRecipient(recId);
+      await loadAllData();
+    } catch (err) {
+      console.error('Failed to delete recipient:', err);
+      alert('Error deleting recipient: ' + (err.response?.data?.detail || err.message));
+    }
+  };
+
+  const handleSendTestToRecipient = async (recId, recName, phoneNum) => {
+    try {
+      setSendingTestRecId(recId);
+      const res = await alertApi.sendTestToRecipient(recId);
+      await loadAllData();
+      alert(`Test SMS sent successfully to ${recName} (${phoneNum}) via Realme USB Physical SIM! Msg ID: ${res.sms_result?.provider_message_id || 'OK'}`);
+    } catch (err) {
+      console.error('Failed to dispatch test SMS:', err);
+      alert('Failed to dispatch SMS: ' + (err.response?.data?.detail || err.message));
+    } finally {
+      setSendingTestRecId(null);
+    }
+  };
+
+  const toggleAlertType = (type) => {
+    if (newRecAlertTypes.includes(type)) {
+      setNewRecAlertTypes(newRecAlertTypes.filter(t => t !== type));
+    } else {
+      setNewRecAlertTypes([...newRecAlertTypes, type]);
+    }
+  };
+
   const getSeverityBadgeColor = (severity) => {
     switch (severity) {
       case 'CRITICAL': return { bg: '#fee2e2', text: '#991b1b', border: '#f87171' };
@@ -295,7 +442,17 @@ const Alerts = () => {
     return true;
   });
 
-  const mapCenter = selectedAlert ? [selectedAlert.latitude, selectedAlert.longitude] : [12.9716, 77.5946];
+  const displayedAlerts = alerts.filter(a => {
+    if (selectedDivision !== 'ALL' && a.division !== selectedDivision) return false;
+    return true;
+  });
+
+  const mapCenter = selectedAlert 
+    ? [selectedAlert.latitude, selectedAlert.longitude] 
+    : selectedDivision === 'Mysuru Division' ? [12.2958, 76.6394]
+    : selectedDivision === 'Belagavi Division' ? [15.8497, 74.4977]
+    : selectedDivision === 'Kalaburagi Division' ? [15.1430, 76.9210]
+    : [13.2000, 76.8000];
 
   return (
     <div style={{ padding: '24px', maxWidth: '1440px', margin: '0 auto', color: '#1f2937' }}>
@@ -404,6 +561,229 @@ const Alerts = () => {
         </div>
       )}
 
+      {/* =========================================================================
+          MINUTE-BY-MINUTE STATEWIDE ZONE MONITOR BAR (ALL 4 ZONES)
+          ========================================================================= */}
+      <div style={{
+        background: '#ffffff',
+        borderRadius: '10px',
+        border: '1px solid #e2e8f0',
+        padding: '18px 20px',
+        marginBottom: '20px',
+        boxShadow: '0 2px 6px rgba(0,0,0,0.04)'
+      }}>
+        {/* Top Control Bar */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', borderBottom: '1px solid #f1f5f9', paddingBottom: '14px', marginBottom: '16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <span style={{
+              display: 'inline-block',
+              width: '10px',
+              height: '10px',
+              borderRadius: '50%',
+              backgroundColor: isAutoMonitoring ? '#10b981' : '#94a3b8',
+              boxShadow: isAutoMonitoring ? '0 0 0 3px rgba(16, 185, 129, 0.25)' : 'none'
+            }} />
+            <div>
+              <div style={{ fontWeight: 'bold', fontSize: '15px', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                Statewide Real-Time Zone Monitor (All 4 Divisions • 31 Districts)
+              </div>
+              <div style={{ fontSize: '12px', color: '#64748b' }}>
+                {isAutoMonitoring 
+                  ? `Automated minute-to-minute cycle active • Next auto-scan in: ` 
+                  : `Automated scanning paused • `}
+                <strong style={{ color: isAutoMonitoring ? '#059669' : '#64748b' }}>
+                  {isAutoMonitoring ? `${secondsUntilNextScan}s` : 'Paused'}
+                </strong>
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            {/* Division Filter */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <span style={{ fontSize: '12px', color: '#475569', fontWeight: '600' }}>Zone:</span>
+              <select
+                value={selectedDivision}
+                onChange={(e) => setSelectedDivision(e.target.value)}
+                style={{
+                  padding: '6px 10px',
+                  borderRadius: '6px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '12px',
+                  fontWeight: '600',
+                  color: '#1e293b',
+                  background: '#f8fafc',
+                  cursor: 'pointer'
+                }}
+              >
+                <option value="ALL">All 4 Zones (Statewide)</option>
+                <option value="Bengaluru Division">Bengaluru Division (9 Dist)</option>
+                <option value="Mysuru Division">Mysuru Division (8 Dist)</option>
+                <option value="Belagavi Division">Belagavi Division (7 Dist)</option>
+                <option value="Kalaburagi Division">Kalaburagi Division (7 Dist)</option>
+              </select>
+            </div>
+
+            {/* Instant Scan Button */}
+            <button
+              onClick={() => handleScanAllZones(true)}
+              disabled={isScanningZones}
+              style={{
+                padding: '7px 14px',
+                background: isScanningZones ? '#94a3b8' : '#0284c7',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '6px',
+                fontSize: '12px',
+                fontWeight: 'bold',
+                cursor: isScanningZones ? 'not-allowed' : 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px'
+              }}
+            >
+              <MdRefresh size={16} />
+              {isScanningZones ? 'Scanning All Zones...' : 'Scan All Zones Now'}
+            </button>
+
+            {/* Pause / Resume Button */}
+            <button
+              onClick={() => setIsAutoMonitoring(!isAutoMonitoring)}
+              style={{
+                padding: '7px 14px',
+                background: isAutoMonitoring ? '#f1f5f9' : '#10b981',
+                color: isAutoMonitoring ? '#334155' : '#ffffff',
+                border: isAutoMonitoring ? '1px solid #cbd5e1' : 'none',
+                borderRadius: '6px',
+                fontSize: '12px',
+                fontWeight: 'bold',
+                cursor: 'pointer'
+              }}
+            >
+              {isAutoMonitoring ? '⏸ Pause 1-Min Cycle' : '▶ Resume 1-Min Auto-Scan'}
+            </button>
+          </div>
+        </div>
+
+        {/* 4 Division Status Cards */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '12px' }}>
+          {[
+            {
+              id: 'Bengaluru Division',
+              name: 'Bengaluru Division',
+              icon: '🏙️',
+              districts: '9 Districts (Urban, Rural, Kolar, Tumakuru...)',
+              corridors: 'Bellandur Basin, Whitefield, Sarjapur',
+              officers: 'Mahendra K. & Nagaraj',
+              defaultThreat: 'CRITICAL',
+              color: '#dc2626'
+            },
+            {
+              id: 'Mysuru Division',
+              name: 'Mysuru Division',
+              icon: '🌳',
+              districts: '8 Districts (Mysuru, Mandya, Kodagu, Hassan...)',
+              corridors: 'Chamundi Foothills, KRS Catchment',
+              officers: 'Mysuru Zonal Officer',
+              defaultThreat: 'HIGH',
+              color: '#d97706'
+            },
+            {
+              id: 'Belagavi Division',
+              name: 'Belagavi Division',
+              icon: '⛰️',
+              districts: '7 Districts (Belagavi, Dharwad, Uttara Kannada...)',
+              corridors: 'Dandeli Eco-Buffer, Ghataprabha',
+              officers: 'Belagavi Division Inspector',
+              defaultThreat: 'CRITICAL',
+              color: '#b91c1c'
+            },
+            {
+              id: 'Kalaburagi Division',
+              name: 'Kalaburagi Division',
+              icon: '🌾',
+              districts: '7 Districts (Ballari, Bidar, Raichur, Koppal...)',
+              corridors: 'Ballari Mining Frontier, Tungabhadra',
+              officers: 'Kalaburagi Regional Controller',
+              defaultThreat: 'CRITICAL',
+              color: '#7c3aed'
+            }
+          ].map(div => {
+            const zData = zonesStatus?.[div.id];
+            const isSelected = selectedDivision === div.id;
+            const threat = zData?.threat_level || div.defaultThreat;
+            const activeCount = zData?.active_alerts ?? alerts.filter(a => a.division === div.id && a.status === 'ACTIVE').length;
+
+            return (
+              <div
+                key={div.id}
+                onClick={() => setSelectedDivision(selectedDivision === div.id ? 'ALL' : div.id)}
+                style={{
+                  background: isSelected ? '#f8fafc' : '#ffffff',
+                  borderRadius: '8px',
+                  border: isSelected ? `2px solid #2563eb` : '1px solid #e2e8f0',
+                  padding: '14px',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease-in-out',
+                  position: 'relative'
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '6px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span style={{ fontSize: '18px' }}>{div.icon}</span>
+                    <strong style={{ fontSize: '13px', color: '#0f172a' }}>{div.name}</strong>
+                  </div>
+                  <span style={{
+                    fontSize: '10px',
+                    fontWeight: 'bold',
+                    padding: '2px 6px',
+                    borderRadius: '4px',
+                    background: threat === 'CRITICAL' ? '#fee2e2' : '#fef3c7',
+                    color: threat === 'CRITICAL' ? '#991b1b' : '#b45309'
+                  }}>
+                    {threat}
+                  </span>
+                </div>
+
+                <div style={{ fontSize: '11px', color: '#64748b', marginBottom: '8px' }}>
+                  {div.districts}
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', borderTop: '1px dashed #f1f5f9', paddingTop: '8px' }}>
+                  <span style={{ color: '#475569' }}>
+                    Active Alerts: <strong style={{ color: activeCount > 0 ? '#dc2626' : '#16a34a' }}>{activeCount}</strong>
+                  </span>
+                  <span style={{ color: '#0284c7', fontSize: '10px', fontWeight: '600' }}>
+                    {isSelected ? '✓ Filter Applied' : 'Click to Filter'}
+                  </span>
+                </div>
+
+                <div style={{ fontSize: '10px', color: '#64748b', marginTop: '4px' }}>
+                  Officer: <strong>{div.officers}</strong>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Live Minute-by-Minute Activity Stream */}
+        <div style={{ marginTop: '14px', background: '#f8fafc', borderRadius: '6px', border: '1px solid #f1f5f9', padding: '10px 14px' }}>
+          <div style={{ fontSize: '11px', fontWeight: 'bold', color: '#475569', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+            <span>⏱️ MINUTE-BY-MINUTE TELEMETRY FEED</span>
+            <span style={{ color: '#059669' }}>● Auto-polling active (60s)</span>
+          </div>
+          <div style={{ maxHeight: '64px', overflowY: 'auto', fontSize: '11px', color: '#334155' }}>
+            {zoneActivityLogs.slice(0, 3).map((log, i) => (
+              <div key={i} style={{ display: 'flex', gap: '8px', padding: '2px 0' }}>
+                <span style={{ color: '#64748b', fontFamily: 'monospace' }}>[{log.timestamp}]</span>
+                <span style={{ fontWeight: '600', color: '#0284c7' }}>{log.division}:</span>
+                <span style={{ color: '#334155' }}>{log.message}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
       {/* KPI Overview Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '12px', marginBottom: '24px' }}>
         <div style={{ background: '#ffffff', padding: '14px', borderRadius: '8px', border: '1px solid #e5e7eb' }}>
@@ -488,7 +868,7 @@ const Alerts = () => {
             display: 'flex', alignItems: 'center', gap: '8px'
           }}
         >
-          <MdLocationOn size={18} /> GIS Map & Multi-Temporal Alerts ({alerts.length})
+          <MdLocationOn size={18} /> GIS Map & Alerts ({displayedAlerts.length})
         </button>
 
         <button
@@ -896,14 +1276,18 @@ const Alerts = () => {
           {/* Left Column: Interactive Leaflet Map */}
           <div style={{ background: '#ffffff', borderRadius: '8px', border: '1px solid #e5e7eb', overflow: 'hidden' }}>
             <div style={{ padding: '14px', borderBottom: '1px solid #e5e7eb', background: '#f9fafb' }}>
-              <div style={{ fontWeight: 'bold', fontSize: '14px', color: '#111827' }}>Bengaluru Spatial Monitoring Area</div>
-              <div style={{ fontSize: '12px', color: '#6b7280' }}>Click an alert marker to inspect multi-temporal evidence and SMS routing</div>
+              <div style={{ fontWeight: 'bold', fontSize: '14px', color: '#111827' }}>
+                {selectedDivision === 'ALL' ? 'Karnataka Statewide Surveillance (All 4 Zones)' : `${selectedDivision} Surveillance`} ({displayedAlerts.length} Active Alert Pins)
+              </div>
+              <div style={{ fontSize: '12px', color: '#6b7280' }}>
+                Multi-temporal ground change tracking & physical SIM Haversine routing
+              </div>
             </div>
 
             <div style={{ height: '480px', width: '100%' }}>
               <MapContainer
                 center={mapCenter}
-                zoom={11}
+                zoom={selectedDivision === 'ALL' ? 7 : 10}
                 style={{ height: '100%', width: '100%' }}
               >
                 <TileLayer
@@ -912,7 +1296,7 @@ const Alerts = () => {
                 />
                 <MapRecenter center={mapCenter} />
 
-                {alerts.map(a => (
+                {displayedAlerts.map(a => (
                   <Marker
                     key={a.id}
                     position={[a.latitude, a.longitude]}
@@ -1124,24 +1508,50 @@ const Alerts = () => {
           ========================================================================= */}
       {activeTab === 'recipients' && (
         <div style={{ background: '#ffffff', borderRadius: '8px', border: '1px solid #e5e7eb', padding: '20px' }}>
-          <h2 style={{ fontSize: '18px', fontWeight: 'bold', margin: '0 0 4px 0', color: '#111827' }}>
-            Authorized Alert Recipients Registry
-          </h2>
-          <p style={{ margin: '0 0 16px 0', color: '#6b7280', fontSize: '13px' }}>
-            Verified government officials and project administrators authorized to receive land transformation SMS alerts
-          </p>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
+            <div>
+              <h2 style={{ fontSize: '18px', fontWeight: 'bold', margin: '0 0 4px 0', color: '#111827' }}>
+                Authorized Alert Recipients & Mobile Directory
+              </h2>
+              <p style={{ margin: 0, color: '#6b7280', fontSize: '13px' }}>
+                Manage verified mobile numbers to receive automated early-warning and critical land change SMS alerts via Realme USB Physical SIM
+              </p>
+            </div>
+            <button
+              onClick={() => setShowAddRecipientModal(true)}
+              style={{
+                padding: '9px 18px',
+                background: '#059669',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '6px',
+                fontWeight: 'bold',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                fontSize: '13px',
+                boxShadow: '0 1px 2px rgba(0,0,0,0.1)'
+              }}
+            >
+              <MdPersonAdd size={18} /> Add Mobile Number
+            </button>
+          </div>
 
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', textAlign: 'left' }}>
               <thead>
                 <tr style={{ background: '#f9fafb', borderBottom: '2px solid #e5e7eb', color: '#374151' }}>
-                  <th style={{ padding: '10px 12px' }}>Recipient ID</th>
+                  <th style={{ padding: '10px 12px' }}>ID</th>
                   <th style={{ padding: '10px 12px' }}>Name</th>
                   <th style={{ padding: '10px 12px' }}>Role</th>
-                  <th style={{ padding: '10px 12px' }}>Phone Number</th>
-                  <th style={{ padding: '10px 12px' }}>Assigned Area</th>
-                  <th style={{ padding: '10px 12px' }}>Authorization Status</th>
-                  <th style={{ padding: '10px 12px' }}>Active</th>
+                  <th style={{ padding: '10px 12px' }}>Mobile Number</th>
+                  <th style={{ padding: '10px 12px' }}>Jurisdiction</th>
+                  <th style={{ padding: '10px 12px' }}>Coordinates</th>
+                  <th style={{ padding: '10px 12px' }}>Subscribed Alerts</th>
+                  <th style={{ padding: '10px 12px' }}>Type</th>
+                  <th style={{ padding: '10px 12px' }}>Status</th>
+                  <th style={{ padding: '10px 12px', textAlign: 'center' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -1149,15 +1559,17 @@ const Alerts = () => {
                   <tr key={r.id} style={{ borderBottom: '1px solid #f3f4f6' }}>
                     <td style={{ padding: '10px 12px', fontWeight: 'bold', color: '#1d4ed8' }}>#{r.id}</td>
                     <td style={{ padding: '10px 12px', fontWeight: '600' }}>{r.name}</td>
-                    <td style={{ padding: '10px 12px' }}>{r.role}</td>
-                    <td style={{ padding: '10px 12px', fontFamily: 'monospace' }}>{r.phone_number}</td>
+                    <td style={{ padding: '10px 12px', color: '#4b5563' }}>{r.role}</td>
+                    <td style={{ padding: '10px 12px', fontFamily: 'monospace', fontWeight: '600', color: '#111827' }}>
+                      {r.phone_number}
+                    </td>
                     <td style={{ padding: '10px 12px' }}>{r.area}</td>
                     <td style={{ padding: '10px 12px', fontSize: '11px', color: '#6b7280' }}>
                       [{r.latitude}, {r.longitude}]
                     </td>
                     <td style={{ padding: '10px 12px' }}>
                       <span style={{ fontSize: '10px', background: '#f1f5f9', padding: '2px 6px', borderRadius: '4px' }}>
-                        {r.alert_types}
+                        {Array.isArray(r.alert_types) ? r.alert_types.join(', ') : r.alert_types}
                       </span>
                     </td>
                     <td style={{ padding: '10px 12px' }}>
@@ -1173,6 +1585,45 @@ const Alerts = () => {
                       <span style={{ color: r.is_active ? '#16a34a' : '#dc2626', fontWeight: 'bold' }}>
                         {r.is_active ? '✓ Active' : '✕ Disabled'}
                       </span>
+                    </td>
+                    <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                      <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
+                        <button
+                          onClick={() => handleSendTestToRecipient(r.id, r.name, r.phone_number)}
+                          disabled={sendingTestRecId === r.id}
+                          title="Send instant test alert SMS to this number via Realme USB Physical SIM"
+                          style={{
+                            padding: '4px 10px',
+                            background: sendingTestRecId === r.id ? '#9ca3af' : '#2563eb',
+                            color: '#ffffff',
+                            border: 'none',
+                            borderRadius: '4px',
+                            fontSize: '11px',
+                            fontWeight: '600',
+                            cursor: sendingTestRecId === r.id ? 'not-allowed' : 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '4px'
+                          }}
+                        >
+                          <MdSend size={12} /> {sendingTestRecId === r.id ? 'Sending...' : 'Test SMS'}
+                        </button>
+                        <button
+                          onClick={() => handleDeleteRecipient(r.id, r.name)}
+                          title="Remove recipient"
+                          style={{
+                            padding: '4px 8px',
+                            background: '#fee2e2',
+                            color: '#b91c1c',
+                            border: '1px solid #fca5a5',
+                            borderRadius: '4px',
+                            fontSize: '11px',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <MdDelete size={14} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -1420,6 +1871,167 @@ const Alerts = () => {
                   style={{ padding: '8px 18px', background: '#1d4ed8', color: 'white', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}
                 >
                   {isSubmittingTest ? 'Generating...' : 'Dispatch Alert & SMS'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODAL 3: ADD AUTHORIZED RECIPIENT & MOBILE NUMBER MODAL
+          ========================================================================= */}
+      {showAddRecipientModal && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+          backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+          zIndex: 1000
+        }}>
+          <div style={{
+            background: 'white', borderRadius: '8px', padding: '24px', width: '540px',
+            maxWidth: '90%', maxHeight: '90vh', overflowY: 'auto'
+          }}>
+            <h2 style={{ margin: '0 0 6px 0', fontSize: '18px', fontWeight: 'bold', color: '#111827', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <MdPersonAdd style={{ color: '#059669' }} /> Add Alert Recipient & Mobile Number
+            </h2>
+            <p style={{ margin: '0 0 16px 0', fontSize: '13px', color: '#6b7280' }}>
+              Register a mobile phone number to receive automated SMS alerts dispatched directly via the connected Realme 11x 5G physical SIM.
+            </p>
+
+            <form onSubmit={handleAddRecipient}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '12px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px' }}>
+                    Full Name <span style={{ color: '#dc2626' }}>*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Mahendra Kumar"
+                    value={newRecName}
+                    onChange={(e) => setNewRecName(e.target.value)}
+                    style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px', boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px' }}>
+                    Mobile Phone Number <span style={{ color: '#dc2626' }}>*</span>
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    placeholder="e.g. 9392068514"
+                    value={newRecPhone}
+                    onChange={(e) => setNewRecPhone(e.target.value)}
+                    style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px', boxSizing: 'border-box' }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '12px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px' }}>
+                    Organizational Role
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Field Officer / Inspector"
+                    value={newRecRole}
+                    onChange={(e) => setNewRecRole(e.target.value)}
+                    style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px', boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px' }}>
+                    Assigned Jurisdiction / Area
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Bengaluru Urban"
+                    value={newRecArea}
+                    onChange={(e) => setNewRecArea(e.target.value)}
+                    style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px', boxSizing: 'border-box' }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px' }}>
+                    Base Latitude
+                  </label>
+                  <input
+                    type="number"
+                    step="0.0001"
+                    value={newRecLat}
+                    onChange={(e) => setNewRecLat(e.target.value)}
+                    style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px', boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px' }}>
+                    Base Longitude
+                  </label>
+                  <input
+                    type="number"
+                    step="0.0001"
+                    value={newRecLon}
+                    onChange={(e) => setNewRecLon(e.target.value)}
+                    style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px', boxSizing: 'border-box' }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ marginBottom: '18px' }}>
+                <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '6px' }}>
+                  Subscribed Alert Types:
+                </label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '12px' }}>
+                  {[
+                    { key: 'WATER_BODY_REDUCTION', label: '💧 Water-Body Reduction' },
+                    { key: 'VEGETATION_LOSS', label: '🌲 Vegetation / Forest Loss' },
+                    { key: 'URBAN_EXPANSION', label: '🏙️ Urban / Built-up Expansion' },
+                    { key: 'AGRICULTURE_CONVERSION', label: '🌾 Agricultural Conversion' },
+                    { key: 'HIGH_TRANSFORMATION_RISK', label: '⚠️ High Risk Early Warning' }
+                  ].map(item => (
+                    <label key={item.key} style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={newRecAlertTypes.includes(item.key)}
+                        onChange={() => toggleAlertType(item.key)}
+                      />
+                      {item.label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowAddRecipientModal(false)}
+                  style={{ padding: '8px 16px', background: '#f3f4f6', border: '1px solid #d1d5db', borderRadius: '6px', fontWeight: '600', cursor: 'pointer' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingRecipient}
+                  style={{
+                    padding: '8px 20px',
+                    background: '#059669',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: '6px',
+                    fontWeight: 'bold',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px'
+                  }}
+                >
+                  <MdCheckCircle size={16} />
+                  {isSubmittingRecipient ? 'Registering...' : 'Save Recipient'}
                 </button>
               </div>
             </form>

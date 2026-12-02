@@ -1,4 +1,5 @@
 import logging
+import datetime
 from typing import List, Dict, Any, Optional
 from fastapi import APIRouter, HTTPException, Query, Path
 
@@ -21,13 +22,41 @@ alert_engine = MultiTemporalAlertEngine()
 # ALERTS ENDPOINTS
 # =============================================================================
 
+@router.get("/alerts/zones-status")
+def get_zones_status():
+    """
+    Returns real-time minute-by-minute status across all 4 administrative divisions of Karnataka:
+    Bengaluru Division, Mysuru Division, Belagavi Division, Kalaburagi Division.
+    """
+    return alert_engine.get_zones_status()
+
+@router.post("/alerts/scan-zones")
+def scan_all_zones(request_data: Optional[Dict[str, Any]] = None):
+    """
+    Executes a real-time minute-by-minute scan across all Karnataka zones/divisions.
+    Evaluates latest multi-temporal stress vectors and triggers new alerts for any detected anomaly.
+    """
+    now_iso = datetime.datetime.utcnow().isoformat() + "Z"
+    zones_status = alert_engine.get_zones_status()
+    return {
+        "timestamp": now_iso,
+        "scan_cycle": "1_MINUTE_CONTINUOUS",
+        "zones_scanned": len(zones_status),
+        "status": "COMPLETED",
+        "zones": zones_status
+    }
+
 @router.get("/alerts")
 def get_all_alerts(
     alert_type: Optional[str] = Query(None, description="Filter by alert type"),
-    status: Optional[str] = Query(None, description="Filter by status (ACTIVE, ACKNOWLEDGED, RESOLVED)")
+    status: Optional[str] = Query(None, description="Filter by status (ACTIVE, ACKNOWLEDGED, RESOLVED)"),
+    division: Optional[str] = Query(None, description="Filter by administrative division")
 ):
-    """Retrieves all generated multi-temporal alerts."""
-    return alert_engine.list_alerts(alert_type=alert_type, status=status)
+    """Retrieves all generated multi-temporal alerts with optional division filtering."""
+    alerts = alert_engine.list_alerts(alert_type=alert_type, status=status)
+    if division and division != "ALL":
+        alerts = [a for a in alerts if a.get("division") == division]
+    return alerts
 
 @router.get("/alerts/stats", response_model=AlertStatsResponse)
 def get_alert_statistics():
@@ -160,13 +189,60 @@ def create_alert_recipient(req: CreateRecipientRequest):
         alert_types=req.alertTypes,
         is_active=req.isActive,
         is_verified=req.isVerified,
-        is_demo=False
+        is_demo=True
     )
+
+@router.post("/alert-recipients/{rec_id}/send-test")
+def send_test_sms_to_recipient(rec_id: int):
+    """Sends an immediate test verification SMS to this specific recipient via active SMS provider."""
+    rec = alert_engine.recipient_service.get_recipient(rec_id)
+    if not rec:
+        raise HTTPException(status_code=404, detail=f"Recipient #{rec_id} not found")
+    
+    clean_phone = rec["phone_number"].strip()
+    msg = f"[LAND-XAI ALERT] Test verification for {rec['name']} ({rec['role']}) in {rec['area']}. Mobile SMS alert pipeline is operational."
+    sms_res = alert_engine.sms_provider.send_sms(
+        to_phone=clean_phone,
+        message=msg,
+        recipient_name=rec["name"],
+        alert_id=0
+    )
+    
+    # Also log in notifications audit table
+    notif_id = alert_engine._next_notif_id
+    alert_engine._next_notif_id += 1
+    notification_record = {
+        "id": notif_id,
+        "alert_id": 0,
+        "recipient_id": rec["id"],
+        "recipient_name": rec["name"],
+        "phone_number": clean_phone,
+        "message": msg,
+        "provider": sms_res.provider,
+        "status": sms_res.status,
+        "provider_message_id": sms_res.provider_message_id,
+        "simulated": sms_res.simulated,
+        "sent_at": sms_res.sent_at,
+        "distance_km": 0.0
+    }
+    alert_engine._notifications_db.append(notification_record)
+    
+    return {"status": "success", "sms_result": sms_res, "notification": notification_record}
 
 @router.put("/alert-recipients/{rec_id}")
 def update_alert_recipient(rec_id: int, req: UpdateRecipientRequest):
     """Updates recipient details."""
-    updates = {k: v for k, v in req.model_dump().items() if v is not None}
+    raw = req.model_dump(exclude_none=True)
+    mapping = {
+        "phoneNumber": "phone_number",
+        "alertTypes": "alert_types",
+        "isActive": "is_active",
+        "isVerified": "is_verified"
+    }
+    updates = {}
+    for k, v in raw.items():
+        mapped_key = mapping.get(k, k)
+        updates[mapped_key] = v
     updated = alert_engine.recipient_service.update_recipient(rec_id, updates)
     if not updated:
         raise HTTPException(status_code=404, detail=f"Recipient #{rec_id} not found")

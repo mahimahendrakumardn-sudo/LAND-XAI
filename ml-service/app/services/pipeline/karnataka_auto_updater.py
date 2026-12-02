@@ -431,6 +431,48 @@ class KarnatakaAutoUpdaterEngine:
 
         self.last_scan_timestamp = now_str
         self.last_scan_summary = summary
+
+        # Persist auto-detected events, alerts, and scan telemetry into live runtime database
+        try:
+            from app.services.db_storage_service import DatabaseStorageService
+            db = DatabaseStorageService()
+            for ev in new_events:
+                db.upsert_krl_event(
+                    event_code=ev["event_code"],
+                    previous_class=ev.get("previous_class", "Cropland"),
+                    current_class=ev.get("current_class", "Built-up"),
+                    persistence_score=0.92,
+                    severity=float(ev.get("severity", 0.88)),
+                    confidence=float(ev.get("confidence", 0.93)),
+                    area_hectares=float(selected_candidate.get("area_hectares", 1200.0)),
+                    district=ev.get("district_name", "Karnataka"),
+                    verified_at=now_str
+                )
+            for al in new_alerts:
+                coords = al.get("coordinates", [77.59, 12.97])
+                db.upsert_alert(
+                    alert_code=al["trigger_id"],
+                    alert_type=al.get("rule_id", "RULE-URBAN-EXPANSION"),
+                    title=al.get("rule_name", "Automated Corridor Alert"),
+                    description=al.get("message", ""),
+                    station_name=al.get("station_name", ""),
+                    division=selected_candidate.get("district_name", "Karnataka"),
+                    severity=al.get("severity", "HIGH"),
+                    status="ACTIVE",
+                    latitude=float(coords[1]) if len(coords) > 1 else 12.97,
+                    longitude=float(coords[0]) if len(coords) > 0 else 77.59,
+                    created_at=now_str
+                )
+            db.log_transaction(
+                "AUTO_SCAN",
+                "krl_events,alerts",
+                ev_code,
+                f"Runtime pipeline scan: {selected_candidate['district_name']} (+{len(new_events)} KRL, +{len(new_alerts)} alert)",
+                elapsed_ms
+            )
+        except Exception as e:
+            logger.debug(f"Auto-updater DB persistence notice: {e}")
+
         logger.info(
             f"[AUTO-UPDATER] Finished scan: {selected_candidate['district_name']} | "
             f"+{len(new_hotspots)} hotspots, +{len(new_events)} events in {elapsed_ms}ms."

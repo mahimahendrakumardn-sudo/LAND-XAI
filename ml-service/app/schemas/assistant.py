@@ -19,6 +19,7 @@ class AssistantResponse(BaseModel):
 
 class AssistantCapabilitiesResponse(BaseModel):
     supported_intents: List[Dict[str, Any]]
+    total_intents: Optional[int] = None
     llm_available: bool
     grounding_databases: List[str]
     system_version: str

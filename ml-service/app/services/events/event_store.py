@@ -127,6 +127,23 @@ class EventStore:
         event_dict.setdefault("updated_at", now_iso)
 
         self._events.insert(0, event_dict)
+
+        try:
+            from app.services.db_storage_service import DatabaseStorageService
+            DatabaseStorageService().upsert_krl_event(
+                event_code=event_dict["event_code"],
+                previous_class=event_dict.get("previous_class", "Unknown"),
+                current_class=event_dict.get("current_class") or event_dict.get("verified_state", "Built-up"),
+                persistence_score=float(event_dict.get("persistence_score", 0.85)),
+                severity=float(event_dict.get("severity", 0.80)),
+                confidence=float(event_dict.get("confidence") or event_dict.get("mean_posterior_probability", 0.85)),
+                area_hectares=float(event_dict.get("area_affected_hectares", 25.0)),
+                district=event_dict.get("study_area_name") or event_dict.get("location_name", "Bengaluru Urban"),
+                verified_at=event_dict.get("created_at")
+            )
+        except Exception as e:
+            logger.debug(f"DB event persistence notice: {e}")
+
         return event_dict
 
     def get_events(

@@ -47,8 +47,14 @@ from app.api.pipeline import router as pipeline_router
 from app.api.gis import router as gis_router
 from app.api.validation import router as validation_router
 from app.api.study_areas import router as study_areas_router
+from app.api.carbon import router as carbon_router
+from app.api.auth import router as auth_router
+from app.api.database import router as database_router
 
 app.include_router(health_router, prefix="/api/health", tags=["Health"])
+app.include_router(auth_router, prefix="/api/auth", tags=["Access Control & Authentication"])
+app.include_router(database_router, prefix="/api/database", tags=["Database Persistence & Transactions"])
+app.include_router(carbon_router, prefix="/api/carbon", tags=["SDG 13 Carbon & Climate Action"])
 app.include_router(study_areas_router, prefix="/api/study-areas", tags=["Study Areas"])
 app.include_router(satellite_router, prefix="/api/satellite", tags=["Satellite"])
 app.include_router(preprocessing_router, prefix="/api/preprocessing", tags=["Preprocessing"])
@@ -91,19 +97,23 @@ async def startup_event():
 async def root():
     return RedirectResponse(url="/docs")
 
+@app.get("/api/download/clean-zip")
 @app.get("/api/download/project-zip")
-async def download_project_zip():
+async def download_clean_zip():
     """
-    Direct HTTP file download endpoint for the complete LAND-XAI project ZIP archive.
+    Direct HTTP file download endpoint for the clean LAND-XAI project ZIP archive.
     """
-    zip_path = "C:/Users/Admin/.gemini/antigravity/scratch/LAND-XAI.zip"
+    clean_zip = "C:/Users/Admin/.gemini/antigravity/scratch/LAND-XAI-Clean-Source.zip"
+    fallback_zip = "C:/Users/Admin/.gemini/antigravity/scratch/LAND-XAI.zip"
+    zip_path = clean_zip if os.path.exists(clean_zip) else fallback_zip
+    
     if not os.path.exists(zip_path):
         raise HTTPException(status_code=404, detail="Project ZIP archive not found")
     return FileResponse(
         path=zip_path,
         media_type="application/zip",
-        filename="LAND-XAI-Karnataka-Statewide.zip",
-        headers={"Content-Disposition": "attachment; filename=LAND-XAI-Karnataka-Statewide.zip"}
+        filename="LAND-XAI-Clean-Source.zip",
+        headers={"Content-Disposition": "attachment; filename=LAND-XAI-Clean-Source.zip"}
     )
 
 if __name__ == "__main__":

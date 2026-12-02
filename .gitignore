@@ -20,5 +20,11 @@ logs/
 *.log
 *.zip
 .pytest_cache/
-*.png
-*.jpg
+venv/
+.venv/
+*.sqlite-wal
+*.sqlite-shm
+/*.png
+/*.jpg
+!evidences/**/*.png
+!evidences/**/*.jpg

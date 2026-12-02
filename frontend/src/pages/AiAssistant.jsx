@@ -17,17 +17,23 @@ const AiAssistant = () => {
     {
       id: 1,
       sender: 'assistant',
-      text: "### 🛰️ Welcome to LAND-XAI AI Geospatial Intelligence Workstation\n\nI am connected directly to the multi-temporal satellite data cube (2022–2026), PostGIS transformation memory, KRL event ledgers, gradient boost risk predictors, DBSCAN hotspot clusters, and the early warning SMS engine.\n\nEvery response is guaranteed factual, audit-logged, and mathematically validated without hallucination. You can query risk trajectories, SHAP feature drivers, active alerts, or spatial coordinates.",
+      text: "### 🛰️ Welcome to the Advanced LAND-XAI AI Geospatial Intelligence Workstation\n\nI am the **universal zero-hallucination intelligence engine** for the entire LAND-XAI project. I am directly grounded in:\n- **Full System Architecture & Microservices:** React Vite (:3000), FastAPI ML (:8000), Spring Boot (:8080), PostGIS (:5432), and Android ADB (:5037).\n- **Module 19 Cellular SMS Dispatch:** Local USB ADB hardware bridge on connected Realme 11x 5G with zero cloud costs.\n- **Statewide Multi-Zone Monitoring:** Continuous 60-second telemetry covering all **4 administrative divisions and 31 districts of Karnataka**.\n- **Scientific Rigor & Validation:** 91.83% Overall Accuracy, Pontius matrix decomposition ($Q, E, S$), and 5-stage persistent change verification.\n- **Risk & Explainability:** 3-year hazard forecasting, DBSCAN hotspot frontiers, and TreeSHAP feature attributions.\n\nAsk me **ANY question** about system code, models, satellite sources, formulas, recipients, alerts, or deployment!",
       intent: 'GREETING',
       confidence: 1.0,
-      groundedFacts: [],
-      sources: ['LAND-XAI Scientific Engine'],
+      groundedFacts: [
+        { key: "system_status", value: "Fully Operational (v3.0)", category: "status" },
+        { key: "grounding_mode", value: "Strict Zero-Hallucination", category: "audit" },
+        { key: "sms_dispatch", value: "Realme 11x 5G Physical SIM (ADB)", category: "hardware" },
+        { key: "statewide_coverage", value: "4 Divisions / 31 Districts", category: "geo" }
+      ],
+      sources: ['LAND-XAI Universal Knowledge Core', 'PostGIS Transformation Memory', 'ADB Cellular Bridge'],
       followups: [
+        'What is the complete system architecture, microservices stack, and network port configuration?',
+        'How does the physical SIM cellular SMS dispatch work on Realme 11x 5G via ADB?',
+        'Show all 31 districts across Karnataka\'s 4 administrative divisions and monitoring coverage',
         'Which monitoring stations are at highest risk of land transformation over the next 3 years?',
-        'Where are the active transformation hotspot clusters and what are the dominant corridors?',
-        'Why is there high transformation risk in this area? What are the key features?',
-        'What persistent land transformation events have been verified?',
-        'What early warning alerts have been triggered by the rule engine?'
+        'What are the 5 stages of the persistent change verification protocol and their formulas?',
+        'What is the empirical validation accuracy, Pontius decomposition, and confusion matrix?'
       ],
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     }

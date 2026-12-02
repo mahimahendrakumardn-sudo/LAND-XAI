@@ -1,11 +1,26 @@
 # LAND-XAI
-## AI-Based Multi-Temporal Land Transformation Intelligence and Early-Warning System for Karnataka
+## Multi-Temporal, Uncertainty-Aware and Explainable Framework for Land Transformation Monitoring and Early Warning
 
+[![GitHub Repository](https://img.shields.io/badge/GitHub-mahimahendrakumardn--sudo%2FLAND--XAI-181717?logo=github)](https://github.com/mahimahendrakumardn-sudo/LAND-XAI)
 [![System Verification](https://img.shields.io/badge/Verification-17%2F17%20Suites%20Passing-success)](tests/)
 [![Overall Accuracy](https://img.shields.io/badge/LULC%20Accuracy-91.92%25-blue)](research/LAND_XAI_RESEARCH_PAPER.md)
 [![ROC-AUC](https://img.shields.io/badge/Risk%20ROC--AUC-0.9263-blueviolet)](research/LAND_XAI_RESEARCH_PAPER.md)
-[![Median Latency](https://img.shields.io/badge/Serving%20Latency%20(p50)-17.58ms-green)](scripts/benchmark_api_performance.py)
-[![Throughput](https://img.shields.io/badge/Throughput-259.6%20req%2Fsec-brightgreen)](scripts/benchmark_api_performance.py)
+[![Runtime DB](https://img.shields.io/badge/Runtime%20Database-SQLite%20WAL%20Live-003B57)](ml-service/app/services/db_storage_service.py)
+
+**Public Repository:** [https://github.com/mahimahendrakumardn-sudo/LAND-XAI](https://github.com/mahimahendrakumardn-sudo/LAND-XAI)
+
+### Academic Deliverables (CSS7102 Final Viva Submission — Presidency University, Bengaluru)
+* **Final Viva Presentation (PPT):** [`deliverables/LAND_XAI_Final_Viva_Presentation.pptx`](deliverables/LAND_XAI_Final_Viva_Presentation.pptx)
+* **Project Report (PDF):** [`deliverables/LAND_XAI_Project_Report.pdf`](deliverables/LAND_XAI_Project_Report.pdf)
+* **IEEE Research Paper (DOCX):** [`deliverables/LAND_XAI_IEEE_Paper.docx`](deliverables/LAND_XAI_IEEE_Paper.docx)
+* **IEEE Paper & Audit Manuscript (Markdown):** [`research/LAND_XAI_RESEARCH_PAPER.md`](research/LAND_XAI_RESEARCH_PAPER.md)
+* **Runtime & Hardware Verification Evidences:** [`evidences/README_EVIDENCES.md`](evidences/README_EVIDENCES.md)
+
+**Project Team (Panel No: 19 — B.Tech Computer Engineering (AI & ML)):**
+* **Mahendra Kumar DN** (`20231COM0003`)
+* **Lakshmi Vara Prasad P** (`20231COM0016`)
+* **Vishnuvardhan K** (`20231COM0054`)
+* **Supervisor:** Dr. Amirtha Preeya V, Assistant Professor, School of Computer Science and Engineering, Presidency University
 
 ---
 
@@ -139,7 +154,12 @@ python scripts/benchmark_api_performance.py
 
 ### Research Documentation & Publications
 
-* **Scientific Research Paper:** [`research/LAND_XAI_RESEARCH_PAPER.md`](research/LAND_XAI_RESEARCH_PAPER.md) (Manuscript draft for IEEE JSTARS / Remote Sensing of Environment with LaTeX tables).
+* **Final Viva Presentation (PPT):** [`deliverables/LAND_XAI_Final_Viva_Presentation.pptx`](deliverables/LAND_XAI_Final_Viva_Presentation.pptx)
+* **Project Report (PDF):** [`deliverables/LAND_XAI_Project_Report.pdf`](deliverables/LAND_XAI_Project_Report.pdf)
+* **IEEE Paper (DOCX):** [`deliverables/LAND_XAI_IEEE_Paper.docx`](deliverables/LAND_XAI_IEEE_Paper.docx)
+* **Scientific Research Paper:** [`research/LAND_XAI_RESEARCH_PAPER.md`](research/LAND_XAI_RESEARCH_PAPER.md)
+* **Verification & Hardware Evidences:** [`evidences/README_EVIDENCES.md`](evidences/README_EVIDENCES.md)
+* **Live Runtime Access Control & SQLite WAL Database:** [`ml-service/app/services/db_storage_service.py`](ml-service/app/services/db_storage_service.py) (`/login` & `/database` routes)
 * **Operational User Guide:** [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) (Complete operational manual for GIS analysts and municipal officers).
 * **Development Roadmap:** [`docs/DEVELOPMENT_PLAN.md`](docs/DEVELOPMENT_PLAN.md) (Detailed breakdown of all 19 stages).
 * **REST API Specification:** [`docs/API.md`](docs/API.md) (Full endpoint parameter and response schemas).

@@ -6,7 +6,7 @@ import LulcDistributionChart from '../components/Charts/LulcDistributionChart';
 import TransitionChart from '../components/Charts/TransitionChart';
 import TimeSeriesChart from '../components/Charts/TimeSeriesChart';
 import StatusBadge from '../components/Common/StatusBadge';
-import { MdMap, MdSatellite, MdSwapHoriz, MdWarning, MdArrowForward, MdRefresh, MdVerified } from 'react-icons/md';
+import { MdMap, MdSatellite, MdSwapHoriz, MdWarning, MdArrowForward, MdRefresh, MdVerified, MdStorage, MdFlashOn } from 'react-icons/md';
 import axios from 'axios';
 
 const Dashboard = () => {
@@ -19,6 +19,9 @@ const Dashboard = () => {
   });
 
   const [recentAlerts, setRecentAlerts] = useState([]);
+  const [liveDbStats, setLiveDbStats] = useState(null);
+  const [dbWriteBusy, setDbWriteBusy] = useState(false);
+  const [dbWriteBanner, setDbWriteBanner] = useState(null);
   const [transitionData, setTransitionData] = useState([
     { name: 'Crop→Built', value: 185 },
     { name: 'Tree→Built', value: 92 },
@@ -46,12 +49,13 @@ const Dashboard = () => {
   const fetchLiveDashboardData = async () => {
     try {
       // Parallel fetch from verified live backend endpoints
-      const [areasRes, cubeRes, eventsRes, alertsStatsRes, alertsListRes] = await Promise.allSettled([
+      const [areasRes, cubeRes, eventsRes, alertsStatsRes, alertsListRes, dbStatsRes] = await Promise.allSettled([
         axios.get('/api/study-areas'),
         axios.get('/api/datacube/summary'),
         axios.get('/api/events/summary'),
         axios.get('/api/alerts/stats'),
-        axios.get('/api/alerts')
+        axios.get('/api/alerts'),
+        axios.get('/api/database/stats')
       ]);
 
       const studyAreasCount = areasRes.status === 'fulfilled' && Array.isArray(areasRes.value.data) 
@@ -77,14 +81,32 @@ const Dashboard = () => {
       if (alertsListRes.status === 'fulfilled' && Array.isArray(alertsListRes.value.data)) {
         setRecentAlerts(alertsListRes.value.data.slice(0, 3));
       }
+      if (dbStatsRes.status === 'fulfilled' && dbStatsRes.value.data) {
+        setLiveDbStats(dbStatsRes.value.data);
+      }
     } catch (err) {
       console.warn('Dashboard live telemetry fetch failed, retaining verified baselines:', err);
       setStats(prev => ({ ...prev, loading: false }));
     }
   };
 
+  const handleQuickDbWrite = async () => {
+    setDbWriteBusy(true);
+    try {
+      const res = await axios.post('/api/database/write-benchmark');
+      setDbWriteBanner(res.data);
+      await fetchLiveDashboardData();
+    } catch (err) {
+      console.error('Runtime DB write failed:', err);
+    } finally {
+      setDbWriteBusy(false);
+    }
+  };
+
   useEffect(() => {
     fetchLiveDashboardData();
+    const timer = setInterval(fetchLiveDashboardData, 5000);
+    return () => clearInterval(timer);
   }, []);
 
   return (
@@ -255,6 +277,84 @@ const Dashboard = () => {
               Browse Planetary Computer STAC Scenes <MdArrowForward size={14} />
             </Link>
           </div>
+        </div>
+      </div>
+
+      {/* Live Runtime Relational Database Panel */}
+      <div className="card" style={{ border: '1px solid #bfdbfe', background: 'linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)', marginBottom: '1rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.85rem' }}>
+          <div>
+            <h3 style={{ fontSize: '0.98rem', fontWeight: '800', color: 'var(--color-text)', display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0 }}>
+              <MdStorage size={19} color="#2563eb" />
+              Live Runtime Relational Database (SQLite WAL Active)
+              <span style={{ fontSize: '0.68rem', fontWeight: '700', padding: '2px 8px', borderRadius: '9999px', background: '#dcfce7', color: '#166534', border: '1px solid #86efac' }}>
+                LIVE 5s SYNC
+              </span>
+            </h3>
+            <p style={{ fontSize: '0.76rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
+              Persistent Disk Engine: <code style={{ color: '#1d4ed8', fontWeight: '600' }}>landxai_database.sqlite</code> • {liveDbStats?.total_tables || 7} Active Tables • {liveDbStats?.total_records_stored ?? '—'} Stored Rows • {liveDbStats?.total_write_transactions ?? '—'} Write Tx ({liveDbStats?.database_size_kb ?? '—'} KB)
+            </p>
+          </div>
+
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <button
+              onClick={handleQuickDbWrite}
+              disabled={dbWriteBusy}
+              className="btn btn-primary"
+              style={{ fontSize: '0.76rem', padding: '0.4rem 0.75rem', display: 'flex', alignItems: 'center', gap: '5px' }}
+            >
+              <MdFlashOn size={15} /> {dbWriteBusy ? 'Writing SQL...' : 'Test Live SQL Write'}
+            </button>
+            <Link
+              to="/database"
+              className="btn btn-secondary"
+              style={{ fontSize: '0.76rem', padding: '0.4rem 0.75rem', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '4px' }}
+            >
+              Open DB Console <MdArrowForward size={14} />
+            </Link>
+          </div>
+        </div>
+
+        {dbWriteBanner && (
+          <div style={{ marginBottom: '0.75rem', padding: '0.5rem 0.75rem', borderRadius: '8px', background: '#ecfdf5', border: '1px solid #6ee7b7', fontSize: '0.76rem', color: '#065f46', display: 'flex', justifyContent: 'space-between' }}>
+            <span><strong>SQL Commit Verified:</strong> {dbWriteBanner.message} (Tx #{dbWriteBanner.transaction_id})</span>
+            <span>{dbWriteBanner.timestamp}</span>
+          </div>
+        )}
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.85rem' }}>
+          {liveDbStats?.table_record_counts && Object.entries(liveDbStats.table_record_counts).map(([tbl, cnt]) => (
+            <Link
+              key={tbl}
+              to="/database"
+              style={{
+                padding: '4px 10px',
+                borderRadius: '6px',
+                background: '#eff6ff',
+                border: '1px solid #bfdbfe',
+                fontSize: '0.74rem',
+                color: '#1e40af',
+                textDecoration: 'none',
+                fontWeight: '600'
+              }}
+            >
+              {tbl}: <strong>{cnt}</strong>
+            </Link>
+          ))}
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.6rem' }}>
+          {(liveDbStats?.recent_write_transactions || []).slice(0, 4).map((tx) => (
+            <div key={tx.id} style={{ padding: '0.55rem 0.75rem', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '0.73rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontWeight: '700', color: '#1d4ed8' }}>#{tx.id} {tx.operation} → {tx.table_name}</span>
+                <span style={{ color: '#64748b', fontSize: '0.68rem' }}>{tx.execution_time_ms} ms</span>
+              </div>
+              <div style={{ color: '#334155', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {tx.details}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 

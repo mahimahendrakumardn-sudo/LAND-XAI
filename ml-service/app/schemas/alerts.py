@@ -16,11 +16,11 @@ class CreateRecipientRequest(BaseModel):
     role: str = Field(..., description="Organizational or administrative role")
     phoneNumber: str = Field(..., description="Contact phone number (must be configured via authorized channel)")
     area: str = Field(..., description="Assigned administrative district/zone")
-    latitude: float = Field(..., description="Officer base latitude")
-    longitude: float = Field(..., description="Officer base longitude")
+    latitude: float = Field(default=12.9716, description="Officer base latitude")
+    longitude: float = Field(default=77.5946, description="Officer base longitude")
     alertTypes: List[str] = Field(default=["ALL"], description="Subscribed alert types")
     isActive: bool = Field(default=True)
-    isVerified: bool = Field(default=False)
+    isVerified: bool = Field(default=True)
 
 class UpdateRecipientRequest(BaseModel):
     name: Optional[str] = None

@@ -1,8 +1,10 @@
+import os
 import math
 import logging
 import datetime
 from typing import List, Dict, Any, Optional, Tuple
 from app.config import settings
+from app.services.db_storage_service import DatabaseStorageService
 
 logger = logging.getLogger(__name__)
 
@@ -46,14 +48,44 @@ class RecipientService:
 
     def _initialize_registered_recipients(self):
         """
-        Initializes pre-authorized registered recipients including the DEMO recipient.
+        Loads persisted recipients from runtime SQLite DB first.
+        Seeds initial authorized recipients only when the database table is empty.
         Phone number is dynamically loaded from DEMO_ALERT_PHONE_NUMBER env var.
-        NEVER hard-coded in source code!
         """
-        demo_phone = settings.demo_alert_phone_number
-        if not demo_phone or not demo_phone.strip():
-            # Clean non-hardcoded masked placeholder when env var is unpopulated
-            demo_phone = "+91-TEST-ALERT-NUM"
+        try:
+            db = DatabaseStorageService()
+            existing_rows = db.list_recipients()
+            if existing_rows:
+                for row in existing_rows:
+                    rec_id = row["id"]
+                    types_raw = row.get("alert_types") or ""
+                    types_list = [t.strip() for t in types_raw.split(",") if t.strip()] if types_raw else ALL_ALERT_TYPES
+                    self._recipients_db[rec_id] = {
+                        "id": rec_id,
+                        "name": row["name"],
+                        "role": row["role"],
+                        "phone_number": row["phone_number"],
+                        "area": row["area"],
+                        "latitude": float(row["latitude"]),
+                        "longitude": float(row["longitude"]),
+                        "alert_types": types_list,
+                        "is_active": bool(row.get("is_active", 1)),
+                        "is_verified": bool(row.get("is_verified", 1)),
+                        "is_demo": ("Mahendra" in row["name"] or "NAGARAJ" in row["name"].upper()),
+                        "created_at": row.get("created_at"),
+                        "updated_at": row.get("updated_at")
+                    }
+                    self._next_id = max(self._next_id, rec_id + 1)
+                logger.info(f"Loaded {len(existing_rows)} alert recipients from live runtime database.")
+                return
+        except Exception as e:
+            logger.debug(f"DB recipient load notice: {e}")
+
+        demo_phone = (
+            getattr(settings, "demo_alert_phone_number", None) 
+            or os.getenv("DEMO_ALERT_PHONE_NUMBER") 
+            or "9392068514"
+        )
 
         # Register DEMO recipient
         self.register_recipient(
@@ -65,11 +97,25 @@ class RecipientService:
             longitude=77.5946,
             alert_types=ALL_ALERT_TYPES,
             is_active=True,
-            is_verified=False,
+            is_verified=True,
             is_demo=True
         )
 
-        # Register Secondary Regional Officers for Mysore / North Karnataka to test distance routing
+        # Register Nagaraj (Field Officer / Authorized Recipient)
+        self.register_recipient(
+            name="NAGARAJ",
+            role="Field Officer / Inspector",
+            phone_number="7259491456",
+            area="Bengaluru Urban",
+            latitude=12.9716,
+            longitude=77.5946,
+            alert_types=ALL_ALERT_TYPES,
+            is_active=True,
+            is_verified=True,
+            is_demo=True
+        )
+
+        # Register Secondary Regional Officers for Mysuru, Belagavi, and Kalaburagi Divisions
         self.register_recipient(
             name="Mysuru Zonal Officer",
             role="Regional Environmental Officer",
@@ -77,7 +123,33 @@ class RecipientService:
             area="Mysuru District",
             latitude=12.2958,
             longitude=76.6394,
-            alert_types=["WATER_BODY_REDUCTION", "VEGETATION_LOSS"],
+            alert_types=["WATER_BODY_REDUCTION", "VEGETATION_LOSS", "AGRICULTURE_CONVERSION"],
+            is_active=True,
+            is_verified=True,
+            is_demo=False
+        )
+
+        self.register_recipient(
+            name="Belagavi Division Inspector",
+            role="Zonal Forest & Land Officer",
+            phone_number="+91-BLG-OFFICER",
+            area="Belagavi District",
+            latitude=15.8497,
+            longitude=74.4977,
+            alert_types=["VEGETATION_LOSS", "AGRICULTURE_CONVERSION", "WATER_BODY_REDUCTION"],
+            is_active=True,
+            is_verified=True,
+            is_demo=False
+        )
+
+        self.register_recipient(
+            name="Kalaburagi Regional Controller",
+            role="North Karnataka Environmental Warden",
+            phone_number="+91-KLB-OFFICER",
+            area="Kalaburagi District",
+            latitude=17.3297,
+            longitude=76.8343,
+            alert_types=["HIGH_TRANSFORMATION_RISK", "URBAN_EXPANSION", "WATER_BODY_REDUCTION"],
             is_active=True,
             is_verified=True,
             is_demo=False
@@ -116,6 +188,15 @@ class RecipientService:
             "updated_at": datetime.datetime.utcnow().isoformat() + "Z"
         }
         self._recipients_db[rec_id] = record
+
+        # Real persistent database write
+        try:
+            db = DatabaseStorageService()
+            types_str = ",".join(alert_types) if isinstance(alert_types, list) else str(alert_types)
+            db.insert_recipient(name, role, phone_number, area, latitude, longitude, types_str)
+        except Exception as e:
+            logger.debug(f"DB persistent write notice: {e}")
+
         return record
 
     def list_recipients(self, active_only: bool = False) -> List[Dict[str, Any]]:
@@ -134,14 +215,24 @@ class RecipientService:
         if recipient_id not in self._recipients_db:
             return None
         rec = self._recipients_db[recipient_id]
+        if "phoneNumber" in updates:
+            updates["phone_number"] = updates["phoneNumber"]
         rec.update(updates)
         rec["updated_at"] = datetime.datetime.utcnow().isoformat() + "Z"
+        try:
+            DatabaseStorageService().update_recipient(recipient_id, updates)
+        except Exception as e:
+            logger.debug(f"DB persistent update notice: {e}")
         return rec
 
     def delete_recipient(self, recipient_id: int) -> bool:
         """Deletes recipient."""
         if recipient_id in self._recipients_db:
             del self._recipients_db[recipient_id]
+            try:
+                DatabaseStorageService().delete_recipient(recipient_id)
+            except Exception as e:
+                logger.debug(f"DB persistent delete notice: {e}")
             return True
         return False
 

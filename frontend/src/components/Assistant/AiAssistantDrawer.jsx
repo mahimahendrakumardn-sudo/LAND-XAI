@@ -19,15 +19,20 @@ const AiAssistantDrawer = ({ isOpen, onClose }) => {
     {
       id: 1,
       sender: 'assistant',
-      text: "👋 Hello! I am the **LAND-XAI Geospatial Intelligence Assistant**.\n\nAll my responses are strictly grounded in real multi-temporal satellite observations, verified change ledgers, SHAP feature attributions, and PostGIS records. Ask me anything about land transformation risks, hotspot clusters, early warnings, or monitoring stations.",
+      text: "👋 Welcome to the **Advanced LAND-XAI AI Geospatial Intelligence Assistant**.\n\nI am the universal zero-hallucination intelligence engine for the complete project. All my responses are strictly grounded in:\n- **Full Architecture & Tech Stack:** React Vite, FastAPI, Spring Boot, PostGIS, Android ADB.\n- **Module 19 Cellular SMS:** Physical SIM dispatch on connected Realme 11x 5G.\n- **Statewide 4 Divisions / 31 Districts:** Continuous 60-second telemetry monitoring.\n- **Scientific Rigor:** 91.83% OA, Pontius matrix decomposition, 5-stage persistent verification, and TreeSHAP explainability.\n\nAsk me **ANY question** about any module or code in the project!",
       intent: 'GREETING',
       confidence: 1.0,
-      groundedFacts: [],
-      sources: ['LAND-XAI System Engine'],
+      groundedFacts: [
+        { key: "system_status", value: "Fully Operational (v3.0)", category: "status" },
+        { key: "sms_dispatch", value: "Realme 11x 5G Physical SIM (ADB)", category: "hardware" }
+      ],
+      sources: ['LAND-XAI Universal Knowledge Core'],
       followups: [
-        'Which areas are at highest risk of transformation over the next 3 years?',
-        'Where are the active transformation hotspot clusters located?',
-        'What early warning alerts have been triggered?'
+        'What is the complete system architecture, microservices stack, and network port configuration?',
+        'How does the physical SIM cellular SMS dispatch work on Realme 11x 5G via ADB?',
+        'Show all 31 districts across Karnataka\'s 4 administrative divisions',
+        'Which monitoring stations are at highest risk of land transformation over the next 3 years?',
+        'What are the 5 stages of the persistent change verification protocol?'
       ],
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     }

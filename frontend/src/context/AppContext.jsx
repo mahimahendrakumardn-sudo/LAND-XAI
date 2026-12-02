@@ -5,25 +5,33 @@ const AppContext = createContext();
 
 export const AppProvider = ({ children }) => {
   const [apiHealth, setApiHealth] = useState(false);
+  const [dbHealth, setDbHealth] = useState({ connected: false, records: 0, transactions: 0, engine: 'SQLite WAL' });
   const [userInfo, setUserInfo] = useState({ name: 'Researcher', role: 'Admin' });
 
   useEffect(() => {
     const checkHealth = async () => {
       try {
-        await healthApi.check();
+        const res = await healthApi.check();
         setApiHealth(true);
+        const sys = res?.system_info || {};
+        setDbHealth({
+          connected: Boolean(res?.database_connectivity),
+          records: Number(sys.database_records || 0),
+          transactions: Number(sys.database_transactions || 0),
+          engine: sys.database_engine || 'SQLite WAL'
+        });
       } catch (err) {
         setApiHealth(false);
+        setDbHealth(prev => ({ ...prev, connected: false }));
       }
     };
     checkHealth();
-    // In a real app, this might poll periodically or use websockets
-    const interval = setInterval(checkHealth, 30000);
+    const interval = setInterval(checkHealth, 10000);
     return () => clearInterval(interval);
   }, []);
 
   return (
-    <AppContext.Provider value={{ apiHealth, userInfo }}>
+    <AppContext.Provider value={{ apiHealth, dbHealth, userInfo }}>
       {children}
     </AppContext.Provider>
   );

@@ -1,6 +1,16 @@
 from pydantic_settings import BaseSettings
 from typing import Optional
 
+import os
+from pathlib import Path
+
+_base_dir = Path(__file__).resolve().parent.parent
+_root_dir = _base_dir.parent
+_env_files = [
+    str(_base_dir / ".env"),
+    str(_root_dir / ".env")
+]
+
 class Settings(BaseSettings):
     # Database
     postgres_host: str = 'localhost'
@@ -18,6 +28,9 @@ class Settings(BaseSettings):
     # Module 19 Alert & SMS Notification
     alert_mode: str = 'demo'
     sms_provider: str = 'mock'
+    sms_channel: str = 'whatsapp'
+    textbee_api_key: Optional[str] = None
+    textbee_device_id: Optional[str] = None
     demo_alert_phone_number: Optional[str] = None
     sms_api_key: Optional[str] = None
     sms_api_secret: Optional[str] = None
@@ -39,7 +52,8 @@ class Settings(BaseSettings):
         return self.openai_api_key is not None and self.openai_api_key != '' and self.openai_api_key != 'YOUR_REPLACEMENT_KEY'
     
     class Config:
-        env_file = '.env'
+        env_file = tuple(_env_files)
         case_sensitive = False
+        extra = 'ignore'
 
 settings = Settings()
